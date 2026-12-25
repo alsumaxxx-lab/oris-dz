@@ -1,0 +1,135 @@
+using System.Collections.Specialized;
+using System.Net;
+using System.Reflection;
+using System.Web;
+
+using MiniHttpServer.Framework.Controllers;
+using MiniHttpServer.Framework.Results;
+using MiniHttpServer.Framework.Routing;
+
+namespace MiniHttpServer.Framework.Handlers
+{
+    public class ControllerHandler : Handler
+    {
+        private readonly List<RouteDescriptor> routes;
+
+        
+        
+        
+        
+        
+        public ControllerHandler(string requestPrefix)
+            : this(requestPrefix, Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly())
+        {
+        }
+
+        public ControllerHandler(string requestPrefix, Assembly controllersAssembly) : base(requestPrefix)
+        {
+            routes = ControllerRouteTable.BuildRoutes(controllersAssembly);
+        }
+
+        public override async Task HandleRequest(HttpListenerContext context)
+        {
+            string path = GetRelativePath(context);
+            string httpMethod = context.Request.HttpMethod;
+
+            RouteDescriptor? route = ControllerRouteTable.FindRoute(routes, httpMethod, path);
+
+            if (route == null)
+            {
+                await PassToSuccessorAsync(context);
+                return;
+            }
+
+            
+            
+            object controller = Activator.CreateInstance(
+                route.ControllerType,
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                binder: null,
+                args: null,
+                culture: null)!;
+            AttachContext(controller, context);
+
+            try
+            {
+                object?[] arguments = BindArguments(context, route.Method);
+                object? actionResult = route.Method.Invoke(controller, arguments);
+                await RespondAsync(context, route, actionResult);
+            }
+            catch (ArgumentBindingException ex)
+            {
+                Console.WriteLine($"Некорректные параметры запроса к {route.ControllerType.Name}.{route.Method.Name}: {ex.Message}");
+                await SendTextAsync(context.Response, 400, "400 Bad Request");
+                return;
+            }
+            catch (Exception ex)
+            {
+                string reason = ex.InnerException?.Message ?? ex.Message;
+                Console.WriteLine($"Сбой в {route.ControllerType.Name}.{route.Method.Name}: {reason}");
+
+                try
+                {
+                    await SendTextAsync(context.Response, 500, "500 Internal Server Error");
+                }
+                catch
+                {
+                    
+                }
+
+                return;
+            }
+
+            Console.WriteLine($"200 {httpMethod} {context.Request.Url!.AbsolutePath}");
+        }
+
+        private static object?[] BindArguments(HttpListenerContext context, MethodInfo method)
+        {
+            var query = HttpUtility.ParseQueryString(context.Request.Url!.Query);
+            var form = new NameValueCollection();
+
+            if (context.Request.HttpMethod == "POST" && context.Request.HasEntityBody)
+            {
+                using var reader = new StreamReader(context.Request.InputStream, context.Request.ContentEncoding);
+                form = HttpUtility.ParseQueryString(reader.ReadToEnd());
+            }
+
+            return ArgumentBinder.Bind(method.GetParameters(), query, form);
+        }
+
+        private static void AttachContext(object controller, HttpListenerContext context)
+        {
+            if (controller is BaseController baseController)
+            {
+                baseController.InitializeContext(context);
+                return;
+            }
+
+            
+            
+            controller.GetType().GetProperty("Context")?.SetValue(controller, context);
+        }
+
+        private static async Task RespondAsync(HttpListenerContext context, RouteDescriptor route, object? actionResult)
+        {
+            switch (actionResult)
+            {
+                case IHttpResult result:
+                    await result.ExecuteAsync(context.Response);
+                    context.Response.Close();
+                    break;
+
+                case null when route.Method.ReturnType == typeof(void):
+                    
+                    context.Response.Close();
+                    break;
+
+                default:
+                    Console.WriteLine(
+                        $"{route.ControllerType.Name}.{route.Method.Name} должен возвращать IHttpResult или void.");
+                    await SendTextAsync(context.Response, 500, "500 Internal Server Error");
+                    break;
+            }
+        }
+    }
+}

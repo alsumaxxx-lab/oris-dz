@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Список пользователей</title>
+    <style>
+        body { font-family: "Segoe UI", Roboto, Arial, sans-serif; background: #15171c; color: #eaeaea; padding: 40px; }
+        ul { max-width: 420px; margin: 0 auto; list-style: none; padding: 0; }
+        li { background: #1f232c; border-radius: 8px; padding: 10px 16px; margin-bottom: 8px; }
+        .active { color: #8ee6ad; }
+        .inactive { color: #e68e8e; }
+    </style>
+</head>
+<body>
+    <h2>Список пользователей</h2>
+
+    <ul>
+    $foreach(var user in Users)
+        $if(user.IsActive)
+            <li>${user.Name} — <span class="active">активен</span></li>
+        $else
+            <li>${user.Name} — <span class="inactive">неактивен</span></li>
+        $endif
+    $endfor
+    </ul>
+</body>
+</html>
