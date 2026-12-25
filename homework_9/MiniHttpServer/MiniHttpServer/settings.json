@@ -1,0 +1,8 @@
+{
+  "Server": {
+    "Port": "7777",
+    "Host": "127.0.0.1",
+    "Path": "connection/"
+  },
+  "ConnectionString": "Server=localhost;Database=OrisDb;Integrated Security=True;Encrypt=True;TrustServerCertificate=True;"
+}
